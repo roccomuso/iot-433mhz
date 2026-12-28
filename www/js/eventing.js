@@ -164,32 +164,22 @@ events.on('renderSnackbar', function (_code) {
 })
 
 events.on('renderInitCards', function (initData) {
-  console.log('initData received: ', initData)
-
-  let rooms = []
-  initData.forEach(function (card) {
-    rooms.push(card.room)
+  const rooms = [...new Set(initData.map(card => card.room))]
+  const cards = initData.map(card => {
+    if (!card.device?.last_alert) return card
+    const lastAlert = moment(card.device.last_alert, 'X').format('D MMM YYYY, H:mm:ss')
+    return { ...card, device: { ...card.device, last_alert: lastAlert } }
   })
-  // clean rooms from duplicates
-  rooms = distinctElementsArray(rooms)
 
-  // pre-process initData to be rendered
-  const dataReady = (JSON.parse(JSON.stringify(initData))) // cloning Object
-  for (let i = 0; i < initData.length; i++) {
-    if (initData[i].device.hasOwnProperty('last_alert') && initData[i].device.last_alert) {
-      dataReady[i].device.last_alert = moment(dataReady[i].device.last_alert, 'X').format('D MMM YYYY, H:mm:ss')
-    }
+  const view = { CARDS: cards, rooms, accelerometer: 'DeviceMotionEvent' in window }
+  const $container = $('#cards_container')
+  if ($container.length && $container.mixItUp('isLoaded')) {
+    $container.mixItUp('destroy')
   }
-
-  const view = {CARDS: dataReady, rooms: rooms, accelerometer: templating.hasAccelerometer}
   templating.renderTemplate('cards.mustache', $('#mainBody'), view).then(function () {
     ion.sound.play('button_tiny') // sound notification
-    // NB. on dynamic refresh always recall these lines below
     $.material.init()
-    if ($('#cards_container').mixItUp('isLoaded')) { // if already loaded
-      $('#cards_container').mixItUp('destroy')
-      $('#cards_container').mixItUp({animation: { animateResizeContainer: false}})
-    } else { $('#cards_container').mixItUp({animation: { animateResizeContainer: false}}) }
+    $('#cards_container').mixItUp({ animation: { animateResizeContainer: false } })
 
     // for 'switch' type only
     $('.onoffswitch-label').click(function (e) {
@@ -405,13 +395,4 @@ function rgb2hex (rgb) {
     return ('0' + parseInt(x).toString(16)).slice(-2)
   }
   return '#' + hex(rgb[1]) + hex(rgb[2]) + hex(rgb[3])
-}
-
-// Get an array with distinct elements
-function distinctElementsArray (array) { // O(n^2)
-  const unique = []
-  array.forEach(function (elem) {
-   		if (unique.indexOf(elem) === -1) { unique.push(elem) }
-  })
-  return unique
 }
