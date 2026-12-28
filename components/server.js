@@ -1,7 +1,6 @@
 const express = require('express') // Get the module
-const app = express()
-const server = require('http').Server(app)
-const io = require('socket.io')(server)
+const http = require('http')
+const socketIO = require('socket.io')
 const config = require('../config.json') // config file
 const basicAuth = require('basic-auth')
 const cons = require('consolidate')
@@ -16,38 +15,41 @@ const corsOptions = {
 }
 
 module.exports = function (argv, _cb) {
-  // Setting up parameters passed by CLI
-  if (argv.username && argv.password) { config.username = argv.username.trim(); config.password = argv.password.trim() }
-  config.server_port = argv.port || process.env.PORT || config.server_port
+  const port = argv.port || process.env.PORT || config.server_port
+  const { http, io } = createServer(argv)
+  io.httpServer.listen(port)
+  console.info('Server started on', getLocalIPAddress(), '- Port', port)
+  _cb({ http, io })
+}
 
-  // Starting Server
-  server.listen(config.server_port)
-  console.info('Server started on', getLocalIPAddress(), '- Port', config.server_port)
+function createServer (argv) {
+  const app = express()
+  const io = socketIO(http.createServer(app))
+  const credentials = argv.username && argv.password
+    ? { username: argv.username.trim(), password: argv.password.trim() }
+    : config
 
-  // enable cors
-  app.use(cors(corsOptions))
-
-  // Auth function
-  const auth = function (req, res, next) {
-    function unauthorized (res) {
-      res.set('WWW-Authenticate', 'Basic realm=Authorization Required')
-      return res.status(401).send('Unauthorized')
-    }
-
+  function auth (req, res, next) {
     const user = basicAuth(req)
-
-    if (!user || !user.name || !user.pass) {
-      return unauthorized(res)
-    }
-
-    if (user.name === config.username && user.pass === config.password) {
+    if (user && user.name && user.pass && user.name === credentials.username && user.pass === credentials.password) {
       return next()
-    } else {
-      return unauthorized(res)
     }
+
+    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Authorization Required"' })
+    res.end('Unauthorized')
   }
 
-  // set authentication middleware
+  // Engine.IO handles polling and WebSocket upgrades outside Express, including requests with a session ID.
+  io.engine.use(function (req, res, next) {
+    const origin = req.headers.origin
+    const protocol = req.socket.encrypted ? 'https' : 'http'
+    if (origin !== undefined && (!req.headers.host || origin !== protocol + '://' + req.headers.host)) {
+      return next(new Error('Forbidden origin'))
+    }
+    auth(req, res, next)
+  })
+
+  app.use(cors(corsOptions))
   app.use(auth)
 
   // set middleware
@@ -60,9 +62,10 @@ module.exports = function (argv, _cb) {
   app.set('view engine', 'html')
   app.set('views', __dirname + '/../www/views')
 
-  // API and Web Server + Socket part
-  _cb({ http: app, io: io })
+  return { http: app, io }
 }
+
+module.exports.createServer = createServer
 
 // utility function
 function getLocalIPAddress () {

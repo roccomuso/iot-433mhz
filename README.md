@@ -211,6 +211,8 @@ Reachable on the <code>http://serverAddress:PORT</code>, the web <code>server_po
 Once you open the address on your browser an **authentication is required**.
 Username and password are stored inside the *config.json* file (default values are: root, root).
 
+Socket.IO uses the same HTTP Basic credentials as the dashboard and API. The browser reuses your login. Other clients must send the `Authorization` header on every polling request and WebSocket upgrade. If present, `Origin` must match the server's scheme, host and port. A reverse proxy that terminates TLS must account for the difference between the browser's HTTPS origin and the server's HTTP connection.
+
 If you wanna have a **live console** output of your iot-433mhz running on Node. There's a real time console-mirroring web-console on <code>http://serverAddress:PORT/console.html</code>. (Thanks to [console-mirroring](https://github.com/roccomuso/console-mirroring)).
 
 ### Add to Homescreen
